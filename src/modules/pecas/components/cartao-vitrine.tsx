@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Image from "next/image";
-import { WhatsappLogoIcon } from "@phosphor-icons/react/ssr";
+import { CaretLeftIcon, CaretRightIcon, WhatsappLogoIcon } from "@phosphor-icons/react/ssr";
 import { brl } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 import type { ModeloVitrine, PecaVitrine } from "../vitrine.tipos";
@@ -37,15 +37,9 @@ export function CartaoVitrine({ modelo }: { modelo: ModeloVitrine }) {
   return (
     <li className="flex flex-col overflow-hidden rounded-2xl border bg-card">
       <div className="relative aspect-square bg-(--ll-accent-soft)">
-        {p.foto ? (
-          // URL assinada do Storage, que vence em 1 h: o otimizador do Next guardaria um endereço morto.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={p.foto}
-            alt={p.nome}
-            loading="lazy"
-            className={cn("size-full object-cover", !p.disponivel && "opacity-60 grayscale")}
-          />
+        {p.fotos.length ? (
+          // A variante escolhida troca as fotos; a chave faz o carrossel voltar à capa.
+          <FotosDoCard key={p.id} fotos={p.fotos} nome={p.nome} apagada={!p.disponivel} />
         ) : (
           <Image
             src="/logo-lalolla-l.png"
@@ -150,5 +144,74 @@ export function CartaoVitrine({ modelo }: { modelo: ModeloVitrine }) {
         )}
       </div>
     </li>
+  );
+}
+
+/*
+ * Até 3 fotos por produto (João, 02/12). No celular a cliente arrasta para o
+ * lado (rolagem com encaixe, sem biblioteca); com mouse aparecem as setas. As
+ * bolinhas dizem quantas são e em qual está.
+ */
+function FotosDoCard({ fotos, nome, apagada }: { fotos: string[]; nome: string; apagada: boolean }) {
+  const trilho = useRef<HTMLDivElement>(null);
+  const [atual, setAtual] = useState(0);
+  const ir = (i: number) => {
+    const t = trilho.current;
+    if (t) t.scrollTo({ left: i * t.clientWidth, behavior: "smooth" });
+  };
+
+  return (
+    <>
+      <div
+        ref={trilho}
+        onScroll={(e) => setAtual(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}
+        className="flex size-full snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {fotos.map((url, i) => (
+          // URL assinada do Storage, que vence em 1 h: o otimizador do Next guardaria um endereço morto.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            key={url}
+            src={url}
+            alt={fotos.length > 1 ? `${nome}, foto ${i + 1} de ${fotos.length}` : nome}
+            loading="lazy"
+            className={cn("size-full shrink-0 snap-center object-cover", apagada && "opacity-60 grayscale")}
+          />
+        ))}
+      </div>
+
+      {fotos.length > 1 && (
+        <>
+          <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center gap-1.5" aria-hidden>
+            {fotos.map((url, i) => (
+              <span
+                key={url}
+                className={cn("size-1.5 rounded-full bg-white/60 shadow-sm transition-all", i === atual && "w-4 bg-white")}
+              />
+            ))}
+          </div>
+          {atual > 0 && (
+            <button
+              type="button"
+              onClick={() => ir(atual - 1)}
+              aria-label="Foto anterior"
+              className="absolute top-1/2 left-2 hidden size-8 -translate-y-1/2 place-items-center rounded-full bg-white/85 text-foreground shadow pointer-fine:grid"
+            >
+              <CaretLeftIcon className="size-4" aria-hidden />
+            </button>
+          )}
+          {atual < fotos.length - 1 && (
+            <button
+              type="button"
+              onClick={() => ir(atual + 1)}
+              aria-label="Próxima foto"
+              className="absolute top-1/2 right-2 hidden size-8 -translate-y-1/2 place-items-center rounded-full bg-white/85 text-foreground shadow pointer-fine:grid"
+            >
+              <CaretRightIcon className="size-4" aria-hidden />
+            </button>
+          )}
+        </>
+      )}
+    </>
   );
 }

@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { ErroDominio, NaoEncontrado } from "@/lib/errors";
 import { apagarImagem, subirImagemPeca } from "@/lib/storage";
 import { dataDoCampo, fimDoDia } from "@/lib/dia";
-import type { CriarPecaDados, InsumoDados, PecaComCusto, PecaPublica, PecaVisivel } from "./peca.schema";
+import type { CriarPecaDados, InsumoDados, OrdemFotos, PecaComCusto, PecaPublica, PecaVisivel } from "./peca.schema";
 
 /*
  * Aqui mora a REGRA DE NEGÓCIO. Nem a página nem a action decidem nada:
@@ -160,28 +160,12 @@ export async function buscarPeca(id: string, veFinanceiro: boolean): Promise<Pec
  * pode levar segundos, e segurar uma conexão do banco aberta esse tempo todo
  * é como travar a fila do caixa para atender o telefone.
  */
-export async function criarPeca(
-  dados: CriarPecaDados,
-  veFinanceiro: boolean,
-  foto?: File | null,
-) {
+export async function criarPeca(dados: CriarPecaDados, veFinanceiro: boolean, novas: File[] = []) {
   const peca = await criarRegistroDaPeca(dados, veFinanceiro);
 
-  if (foto) {
+  if (novas.length) {
     try {
-      const img = await subirImagemPeca(peca.id, foto);
-      await prisma.imagemPeca.create({
-        data: {
-          pecaId: peca.id,
-          pathThumb: img.pathThumb,
-          pathMedia: img.pathMedia,
-          pathOriginal: img.pathOriginal,
-          largura: img.largura,
-          altura: img.altura,
-          bytes: img.bytes,
-          principal: true,
-        },
-      });
+      await aplicarFotos(peca.id, novas.map((_, i) => `novo:${i}`), novas);
     } catch (e) {
       await prisma.peca.delete({ where: { id: peca.id } }).catch(() => {});
       throw e;
@@ -189,6 +173,63 @@ export async function criarPeca(
   }
 
   return peca;
+}
+
+/*
+ * ATÉ 3 FOTOS, NA ORDEM QUE A TELA PEDIU (João, 02/12). A primeira é a capa:
+ * é ela que a lista, a venda, o PDV e a etiqueta mostram; o catálogo das
+ * clientes passa as três.
+ *
+ * A ordem dos passos é a mesma da troca de foto de antes, por um motivo só:
+ * nada some antes de o novo estar seguro.
+ *   1. sobe os arquivos novos (fora da transação: é rede, pode levar segundos);
+ *      se um falhar, apaga os que já subiram e nada muda na peça;
+ *   2. numa transação: tira as fotos que saíram, cria as novas, marca a capa;
+ *   3. só então apaga do bucket os arquivos das fotos que saíram.
+ */
+const pathsDe = (i: { pathThumb: string; pathMedia: string; pathOriginal: string }) => [i.pathThumb, i.pathMedia, i.pathOriginal];
+
+async function aplicarFotos(pecaId: string, ordem: OrdemFotos, novas: File[]) {
+  const atuais = await prisma.imagemPeca.findMany({
+    where: { pecaId },
+    select: { id: true, pathThumb: true, pathMedia: true, pathOriginal: true },
+  });
+  const ids = new Set(atuais.map((a) => a.id));
+  const manter = ordem.filter((o) => o.startsWith("id:")).map((o) => o.slice(3));
+  if (manter.some((id) => !ids.has(id))) {
+    throw new ErroDominio("NAO_ENCONTRADO", "Uma das fotos não existe mais. Feche a janela e abra o produto de novo.");
+  }
+  const usadas = ordem.filter((o) => o.startsWith("novo:")).map((o) => Number(o.slice(5)));
+  if (usadas.some((i) => i >= novas.length) || usadas.length !== novas.length) {
+    throw new ErroDominio("REGRA_NEGOCIO", "As fotos chegaram pela metade. Tente salvar de novo.");
+  }
+
+  const subidas: Awaited<ReturnType<typeof subirImagemPeca>>[] = [];
+  try {
+    for (const f of novas) subidas.push(await subirImagemPeca(pecaId, f));
+  } catch (e) {
+    await apagarImagem(subidas.flatMap(pathsDe)).catch(() => {});
+    throw e;
+  }
+
+  const saem = atuais.filter((a) => !manter.includes(a.id));
+  await prisma.$transaction(async (tx) => {
+    if (saem.length) await tx.imagemPeca.deleteMany({ where: { id: { in: saem.map((s) => s.id) } } });
+    await tx.imagemPeca.updateMany({ where: { pecaId }, data: { principal: false } });
+    for (const [pos, o] of ordem.entries()) {
+      if (o.startsWith("id:")) {
+        if (pos === 0) await tx.imagemPeca.update({ where: { id: o.slice(3) }, data: { principal: true }, select: { id: true } });
+        continue;
+      }
+      const img = subidas[Number(o.slice(5))]!;
+      await tx.imagemPeca.create({
+        data: { pecaId, ...img, principal: pos === 0 },
+        select: { id: true },
+      });
+    }
+  });
+
+  if (saem.length) await apagarImagem(saem.flatMap(pathsDe)).catch(() => {});
 }
 
 
@@ -262,47 +303,13 @@ export async function editarPeca(
   id: string,
   dados: CriarPecaDados,
   veFinanceiro: boolean,
-  foto?: File | null,
+  /* Sem isto (tela antiga, sonda), as fotos ficam como estão. */
+  fotos?: { ordem: OrdemFotos; novas: File[] },
 ) {
-  const existe = await prisma.peca.findUnique({
-    where: { id },
-    select: {
-      id: true,
-      imagens: { select: { id: true, pathThumb: true, pathMedia: true, pathOriginal: true } },
-    },
-  });
+  const existe = await prisma.peca.findUnique({ where: { id }, select: { id: true } });
   if (!existe) throw new NaoEncontrado("Produto");
 
-  /*
-   * Trocar a foto: sobe a nova ANTES de apagar a velha.
-   *
-   * Se apagasse primeiro e a subida falhasse, a peça ficaria sem foto nenhuma
-   * — pior do que continuar com a antiga. Na ordem certa, o erro deixa tudo
-   * como estava.
-   */
-  if (foto) {
-    const img = await subirImagemPeca(id, foto);
-    const antigas = existe.imagens;
-
-    await prisma.$transaction(async (tx) => {
-      await tx.imagemPeca.deleteMany({ where: { pecaId: id } });
-      await tx.imagemPeca.create({
-        data: {
-          pecaId: id,
-          pathThumb: img.pathThumb,
-          pathMedia: img.pathMedia,
-          pathOriginal: img.pathOriginal,
-          largura: img.largura,
-          altura: img.altura,
-          bytes: img.bytes,
-          principal: true,
-        },
-      });
-    });
-
-    // Só agora o arquivo antigo some do bucket.
-    await apagarImagem(antigas.flatMap((i) => [i.pathThumb, i.pathMedia, i.pathOriginal]));
-  }
+  if (fotos) await aplicarFotos(id, fotos.ordem, fotos.novas);
 
   return prisma.peca.update({
     where: { id },

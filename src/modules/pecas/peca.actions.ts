@@ -10,7 +10,10 @@ import {
   idPecaSchema,
   insumoSchema,
   movimentoSchema,
+  MAX_FOTOS,
+  ordemFotosSchema,
   type CriarPecaDados,
+  type OrdemFotos,
 } from "./peca.schema";
 import { criarPeca, criarInsumo, editarPeca, editarInsumo } from "./peca.service";
 
@@ -41,16 +44,36 @@ function faltaCodigo(d: CriarPecaDados, financeiro: boolean) {
 }
 
 /*
- * A foto viaja no mesmo FormData, mas FORA do schema do Zod.
+ * As fotos viajam no mesmo FormData, mas FORA do schema do Zod.
  *
  * Zod valida texto e número vindos do formulário; arquivo é outra natureza —
  * quem confere tipo, tamanho e formato é o `subirImagemPeca`, que é quem de
- * fato mexe nos bytes. Aqui só respondo a pergunta de regra: veio ou não veio.
+ * fato mexe nos bytes. Aqui só a regra: até 3, e a ordem (`ordemFotos`, a
+ * capa primeiro) bate com os arquivos que vieram. Sem `ordemFotos`, a tela
+ * não mexeu nas fotos e elas ficam como estão.
  */
-function fotoDoFormulario(formData: FormData): File | null {
-  const f = formData.get("foto");
-  return f instanceof File && f.size > 0 ? f : null;
+type FotosDoEnvio = { ordem: OrdemFotos; novas: File[] } | undefined;
+
+function fotosDoFormulario(formData: FormData): FotosDoEnvio | Result<never> {
+  const bruto = formData.get("ordemFotos");
+  if (typeof bruto !== "string") return undefined;
+  let lista: unknown;
+  try {
+    lista = JSON.parse(bruto);
+  } catch {
+    lista = null;
+  }
+  const ordem = ordemFotosSchema.safeParse(lista);
+  const novas = formData.getAll("fotos").filter((f): f is File => f instanceof File && f.size > 0);
+  if (!ordem.success || novas.length > MAX_FOTOS) {
+    return fail("DADOS_INVALIDOS", "Confira as fotos.", {
+      foto: [ordem.success ? `Até ${MAX_FOTOS} fotos por produto.` : (ordem.error.issues[0]?.message ?? "Confira as fotos.")],
+    });
+  }
+  return { ordem: ordem.data, novas };
 }
+
+const ehFalha = (x: FotosDoEnvio | Result<never>): x is Result<never> => !!x && "ok" in x;
 
 export async function criarPecaAction(formData: FormData): Promise<Result<PecaCriada>> {
   const sessao = await exigirPermissao("pecas", "criar");
@@ -68,7 +91,8 @@ export async function criarPecaAction(formData: FormData): Promise<Result<PecaCr
   const semCodigo = faltaCodigo(parsed.data, veFinanceiro(sessao.data));
   if (semCodigo) return semCodigo;
 
-  const foto = fotoDoFormulario(formData);
+  const fotos = fotosDoFormulario(formData);
+  if (ehFalha(fotos)) return fotos;
 
   /*
    * Foto OPCIONAL — decisão do João (17/11), que antes a queria obrigatória:
@@ -77,7 +101,7 @@ export async function criarPecaAction(formData: FormData): Promise<Result<PecaCr
    */
 
   try {
-    const peca = await criarPeca(parsed.data, veFinanceiro(sessao.data), foto);
+    const peca = await criarPeca(parsed.data, veFinanceiro(sessao.data), fotos?.novas ?? []);
     recarregar("estoque");
     return ok(peca);
   } catch (e) {
@@ -100,9 +124,9 @@ export async function editarPecaAction(id: string, formData: FormData): Promise<
   if (semCodigo) return semCodigo;
 
   try {
-    /* Sem arquivo novo, a foto que já está fica. Não existe "remover foto". */
-    const foto = fotoDoFormulario(formData);
-    const peca = await editarPeca(idOk.data, parsed.data, veFinanceiro(sessao.data), foto);
+    const fotos = fotosDoFormulario(formData);
+    if (ehFalha(fotos)) return fotos;
+    const peca = await editarPeca(idOk.data, parsed.data, veFinanceiro(sessao.data), fotos);
     recarregar("estoque", `/estoque/${idOk.data}`);
     return ok({ id: peca.id });
   } catch (e) {

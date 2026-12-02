@@ -441,7 +441,8 @@ export async function fichaPeca(id: string, veFinanceiro: boolean) {
       ultimaSerie: true,
       criadoEm: true,
       fornecedor: { select: { id: true, nome: true } },
-      imagens: { orderBy: { criadoEm: "asc" }, select: { id: true, pathMedia: true, principal: true } },
+      // A capa primeiro: a ficha e o editor de fotos mostram nessa ordem.
+      imagens: { orderBy: [{ principal: "desc" }, { criadoEm: "asc" }], select: { id: true, pathMedia: true, principal: true } },
       movimentos: { orderBy: { data: "asc" }, select: { id: true, delta: true, motivo: true, observacao: true, data: true } },
     },
   });

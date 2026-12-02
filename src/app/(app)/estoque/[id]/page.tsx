@@ -166,7 +166,7 @@ export default async function PecaPage({ params }: { params: Promise<{ id: strin
                 promocaoAte: p.promocaoAte ? campoDaData(p.promocaoAte) : null,
                 minimo: p.minimo,
                 fornecedorId: p.fornecedor?.id ?? null,
-                fotoUrl: p.imagens[0]?.url ?? null,
+                fotos: p.imagens.flatMap((i) => (i.url ? [{ id: i.id, url: i.url }] : [])),
                 linha: p.linha,
                 volumeMl: p.volumeMl,
                 material: p.material,

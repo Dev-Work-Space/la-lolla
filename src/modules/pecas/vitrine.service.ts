@@ -48,7 +48,8 @@ export async function listarVitrine(filtro: FiltroVitrine) {
       precoTabela: true,
       precoPromocional: true,
       promocaoAte: true,
-      imagens: { where: { principal: true }, take: 1, select: { pathMedia: true } },
+      // Até 3 fotos, a capa primeiro (João, 02/12).
+      imagens: { orderBy: [{ principal: "desc" }, { criadoEm: "asc" }], take: 3, select: { pathMedia: true } },
     },
     orderBy: { nome: "asc" },
   });
@@ -81,13 +82,18 @@ export async function listarVitrine(filtro: FiltroVitrine) {
       promocaoAte: d.descontoPct !== null && p.promocaoAte ? p.promocaoAte.toISOString() : null,
       disponivel: livre > 0,
       foto: p.imagens[0]?.pathMedia ?? null,
+      fotos: p.imagens.map((i) => i.pathMedia),
     };
   });
 
   if (filtro.promocoes) linhas = linhas.filter((l) => l.descontoPct !== null);
 
-  const assinadas = await urlsAssinadas(linhas.map((l) => l.foto));
-  linhas = linhas.map((l) => ({ ...l, foto: l.foto ? (assinadas.get(l.foto) ?? null) : null }));
+  // Uma assinatura em lote para todas as fotos que sobraram depois dos filtros.
+  const assinadas = await urlsAssinadas(linhas.flatMap((l) => l.fotos));
+  linhas = linhas.map((l) => {
+    const fotos = l.fotos.flatMap((f) => assinadas.get(f) ?? []);
+    return { ...l, fotos, foto: fotos[0] ?? null };
+  });
 
   // As abas só mostram linhas que têm produto: aba vazia na vitrine parece loja fechada.
   const [linhasComProduto, comPromo] = await Promise.all([

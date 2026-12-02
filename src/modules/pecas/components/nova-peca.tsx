@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { brl } from "@/lib/formato";
 import type { Result } from "@/lib/result";
 import { FormFornecedor } from "@/modules/pessoas/components/form-fornecedor";
-import { SeletorFoto, type FotoEscolhida } from "./seletor-foto";
+import { GaleriaFotos, type FotoDaGaleria } from "./galeria-fotos";
 import type { Linha } from "@prisma/client";
 import { cn } from "@/lib/utils";
 import { AJUSTES_PADRAO } from "@/modules/ajustes/ajustes.tipos";
@@ -63,7 +63,8 @@ export type PecaEditavel = {
   promocaoAte: string | null;
   minimo: number;
   fornecedorId: string | null;
-  fotoUrl: string | null;
+  /** Na ordem: a capa primeiro. */
+  fotos: Array<{ id: string; url: string }>;
   linha: Linha;
   volumeMl: number | null;
   material: string | null;
@@ -159,7 +160,9 @@ function FormPeca({
 }: Opcoes & { peca?: PecaEditavel; aoTerminar: () => void }) {
   const router = useRouter();
   const editando = Boolean(peca);
-  const [foto, setFoto] = useState<FotoEscolhida | null>(null);
+  const [fotos, setFotos] = useState<FotoDaGaleria[]>(() =>
+    (peca?.fotos ?? []).map((f) => ({ chave: f.id, tipo: "existente" as const, id: f.id, url: f.url })),
+  );
   const [nome, setNome] = useState(peca?.nome ?? "");
   const [categoria, setCategoria] = useState(peca?.categoria ?? "");
   const [material, setMaterial] = useState(peca?.material ?? "");
@@ -235,8 +238,14 @@ function FormPeca({
   function enviar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    // A foto é recortada no navegador e vive em estado, não num <input>.
-    if (foto) fd.set("foto", foto.arquivo);
+    // As fotos são recortadas no navegador e vivem em estado, não num <input>.
+    // A ordem vai junto: a primeira é a capa; "novo:N" é o N-ésimo arquivo enviado.
+    if (fotosLigadas) {
+      let n = 0;
+      const ordem = fotos.map((f) => (f.tipo === "existente" ? `id:${f.id}` : `novo:${n++}`));
+      for (const f of fotos) if (f.tipo === "nova") fd.append("fotos", f.foto.arquivo);
+      fd.set("ordemFotos", JSON.stringify(ordem));
+    }
 
     salvar(async () => {
       const r = peca ? await editarPecaAction(peca.id, fd) : await criarPecaAction(fd);
@@ -264,18 +273,7 @@ function FormPeca({
   return (
     <form ref={formRef} onSubmit={enviar} className="space-y-4">
       {/* Primeiro campo, como no app antigo: quem cadastra está com a peça na mão. */}
-      {fotosLigadas && (
-        <div className="space-y-2">
-          {peca?.fotoUrl && !foto && (
-            <div className="flex items-center gap-3">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={peca.fotoUrl} alt={`Foto atual de ${peca.nome}`} className="size-16 rounded-lg border object-cover" />
-              <p className="text-xs text-muted-foreground">Foto atual. Escolha outra abaixo para trocar.</p>
-            </div>
-          )}
-          <SeletorFoto valor={foto} aoMudar={setFoto} obrigatoria={false} erro={erroDe("foto")} />
-        </div>
-      )}
+      {fotosLigadas && <GaleriaFotos fotos={fotos} aoMudar={setFotos} erro={erroDe("foto")} />}
 
       <div className="space-y-1.5">
         <Label>Linha</Label>

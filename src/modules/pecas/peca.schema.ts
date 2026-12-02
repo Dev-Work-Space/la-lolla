@@ -107,6 +107,20 @@ export const editarPecaSchema = criarPecaSchema;
 
 export const idPecaSchema = z.string().trim().min(1, "Produto não informado.").max(40);
 
+/*
+ * AS FOTOS DA PEÇA (até 3, João, 02/12): a tela manda a ordem em que quer as
+ * fotos, a primeira é a capa. "id:<id>" é uma foto que já está na peça;
+ * "novo:<n>" é o n-ésimo arquivo novo do mesmo envio. Os arquivos viajam fora
+ * do Zod (ver peca.actions); aqui só se confere a lista.
+ */
+export const MAX_FOTOS = 3;
+export const ordemFotosSchema = z
+  .array(z.string().regex(/^(id:[A-Za-z0-9_-]{1,40}|novo:[0-2])$/, "Foto inválida."))
+  .max(MAX_FOTOS, `Até ${MAX_FOTOS} fotos por produto.`)
+  .refine((l) => new Set(l).size === l.length, "Foto repetida.");
+
+export type OrdemFotos = z.output<typeof ordemFotosSchema>;
+
 /** O código do fornecedor digitado no cadastro, para avisar se ele já existe. */
 export const codigoFornecedorSchema = decimalBr.refine((n) => n > 0, "Código inválido");
 

@@ -28,6 +28,8 @@ export type PecaVitrine = {
   /** A cliente vê "disponível" ou "esgotada", nunca a quantidade. */
   disponivel: boolean;
   foto: string | null;
+  /** Até 3, a capa primeiro (João, 02/12). `foto` é a primeira delas. */
+  fotos: string[];
 };
 
 /*
