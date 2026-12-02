@@ -55,6 +55,7 @@ model Cliente {
 
   vendas     Venda[]
   orcamentos Orcamento[]
+  contas     Conta[]
 
   @@index([nome])
   @@map("clientes")
@@ -621,6 +622,12 @@ model Conta {
   vendaId String?
   venda   Venda?  @relation(fields: [vendaId], references: [id], onDelete: Cascade)
 
+  // Dívida cadastrada direto na cliente ("Adicionar devedor", 02/12): o que
+  // ela já devia antes do sistema. Não é venda — não entra no faturamento.
+  // Parcela de venda continua ligada pela venda, não por aqui.
+  clienteId String?
+  cliente   Cliente? @relation(fields: [clienteId], references: [id], onDelete: SetNull)
+
   // Quando é parcela de uma compra do fornecedor.
   compraId   String?
   compra     Compra? @relation(fields: [compraId], references: [id], onDelete: Cascade)
@@ -644,6 +651,7 @@ model Conta {
   atualizadoEm DateTime @updatedAt
 
   @@index([tipo, status, vencimento])
+  @@index([clienteId])
   @@map("contas")
 }
 
