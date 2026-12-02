@@ -53,7 +53,7 @@ export const GUIAS = [
     passos: [
       "Estoque › Produtos › Novo produto.",
       "Escolha a linha: Semijoias, Perfumaria ou Outros. Ela decide as categorias e a palavra da etiqueta.",
-      "Tire a foto, se puder: é por ela que o produto é achado rápido na venda. Não é obrigatória — dá para pôr depois, em “Editar produto”, e o filtro “Sem foto” mostra quem ficou sem.",
+      "Tire as fotos, se puder — até 3, e a primeira é a capa (a estrela troca a capa). É pela foto que o produto é achado rápido na venda, e o catálogo das clientes mostra as três. Não é obrigatória: dá para pôr depois, em “Editar produto”, e o filtro “Sem foto” mostra quem ficou sem.",
       "Informe o custo: código do fornecedor × multiplicador, ou o valor pago.",
       "Dê um nome que você reconheça na prateleira, escolha a categoria e, se tiver, o tamanho (aro 17, 45 cm, 100 ml).",
       "Semijoia pode ter material (Prata 925, Banhado a ouro…). É opcional; a lista fica em Ajustes › Materiais.",
@@ -107,6 +107,22 @@ export const GUIAS = [
       "Toda parcela em aberto aparece em Financeiro › A receber, com o vencimento de cada uma.",
     ],
     ir: { href: "/vendas/nova", rotulo: "Começar uma venda" },
+  },
+  {
+    id: "devedor",
+    grupo: "primeiros",
+    titulo: "Adicionar devedor",
+    resumo: "Quem já devia antes do sistema",
+    passos: [
+      "Em Cadastros › Clientes (ou Financeiro › A receber), toque em “Adicionar devedor”.",
+      "Escolha quem deve. Se ainda não tem cadastro, “+ Novo cliente” cadastra ali mesmo.",
+      "Diga do que é (vem “Saldo anterior”), a data da dívida e o valor total.",
+      "Se ela já pagou uma parte, ponha em “Entrada já paga”: só abate do total, não entra no caixa de hoje.",
+      "Combine as parcelas como na venda: quantas vezes, de quanto em quanto tempo e a primeira data. Dá para mudar a data e o valor de cada uma.",
+      "Não é venda: não mexe no estoque nem no faturamento. As parcelas aparecem em A receber, no “Cobrar clientes” do Início, e a cliente fica como “Devendo”.",
+      "Quando ela pagar, é a baixa de sempre, em Financeiro › A receber.",
+    ],
+    ir: { href: "/cadastros", rotulo: "Abrir Clientes" },
   },
   {
     id: "receber",

@@ -15,6 +15,7 @@ import { indicadoresClientes, listarClientes } from "../pessoa.service";
 import { FILTROS_CLIENTE, type FiltroCliente } from "../pessoa.schema";
 import { BuscaPessoa } from "./busca-pessoa";
 import { FormCliente } from "./form-cliente";
+import { NovoDevedor } from "@/modules/financeiro/components/novo-devedor";
 import { AcoesCliente } from "./acoes-cliente";
 
 /*
@@ -29,7 +30,7 @@ export async function PainelClientes({
 }: {
   busca?: string;
   filtro: FiltroCliente;
-  pode: { criar: boolean; editar: boolean; excluir: boolean };
+  pode: { criar: boolean; editar: boolean; excluir: boolean; devedor?: boolean };
 }) {
   const [ind, { linhas }] = await Promise.all([
     indicadoresClientes(),
@@ -102,7 +103,16 @@ export async function PainelClientes({
 
       <Chips opcoes={FILTROS_CLIENTE} atual={filtro} href={(v) => link({ filtro: v })} />
 
-      {pode.criar && <FormCliente gatilho="bloco" />}
+      {(pode.criar || pode.devedor) && (
+        <div className="flex flex-col gap-2 sm:flex-row">
+          {pode.criar && (
+            <div className="flex-1">
+              <FormCliente gatilho="bloco" />
+            </div>
+          )}
+          {pode.devedor && <NovoDevedor podeCriarCliente={pode.criar} />}
+        </div>
+      )}
 
       <Lista>
         {linhas.length > 0 ? (

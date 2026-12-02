@@ -46,6 +46,8 @@ export default async function FinanceiroPage({
     criar: admin || sessao.data.permissoes.financeiro.criar,
     editar: admin || sessao.data.permissoes.financeiro.editar,
     excluir: admin || sessao.data.permissoes.financeiro.excluir,
+    // A janela "Adicionar devedor" deixa cadastrar a cliente na hora.
+    cliente: admin || sessao.data.permissoes.pessoas.criar,
   };
 
   return (

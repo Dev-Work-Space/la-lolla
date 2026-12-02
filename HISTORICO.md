@@ -1272,6 +1272,33 @@ volta com o cliente escolhido. "Consumidor final" é o NOME da venda sem
 cliente — não um cliente de mentira, que somaria toda venda avulsa nos números
 de clientes e poderia "ficar devendo". Venda a prazo continua exigindo cliente.
 
+### 02/12 · Até 3 fotos por produto; "Adicionar devedor"
+
+**Fotos.** O banco já guardava várias fotos por peça (`ImagemPeca` com
+`principal`); a tela e o catálogo é que travavam em uma. Agora até 3, a
+primeira é a capa (a estrela troca). A tela manda a ordem (`ordemFotos`:
+`id:<id>` para a que fica, `novo:<n>` para arquivo novo) e o serviço
+`aplicarFotos` sobe as novas ANTES de mexer em qualquer coisa, troca tudo numa
+transação e só então apaga do bucket as que saíram — rede caindo no meio não
+deixa a peça pela metade. O catálogo mostra as 3 num carrossel (arrastar no
+celular, setas com mouse). Sem migration.
+
+**Devedor** (pedido do João): quem já devia antes do sistema. Decisões dele:
+NÃO é venda (não mexe em estoque, faturamento nem margem) e a entrada que ela
+já pagou só abate do total, sem entrar no caixa de hoje. As parcelas viram
+`Conta` RECEBER com o `clienteId` novo (migration `20261202120000_conta_do_cliente`,
+aditiva) e a data da dívida em `dataCompra`. Por isso ela aparece sozinha em
+A receber, na agenda, na previsão, no "Cobrar clientes" e como "Devendo". O
+botão fica em Cadastros › Clientes e no Financeiro (pede a permissão de criar
+no Financeiro). Guia "Adicionar devedor" no "?".
+
+> **Armadilha (custou caro em 02/12):** o Prisma CLI aplica migration pela
+> `DIRECT_URL` (prisma.config.ts), não pela `DATABASE_URL`. Num teste com banco
+> local, apontar só a `DATABASE_URL` faz o `migrate deploy` cair no banco do
+> `.env` — o da loja. Assim a `promocao_ate` foi aplicada em produção sem
+> autorização (aditiva, sem estrago). Sempre as DUAS variáveis, e
+> `prisma migrate status` dizendo "localhost" antes de qualquer `deploy`.
+
 ## 8. Armadilhas que já custaram tempo
 
 1. **Cliente Prisma velho no servidor em execução.** "Unknown field X" com o

@@ -34,6 +34,8 @@ export default async function CadastrosPage({
     criar: admin || sessao.data.permissoes.pessoas.criar,
     editar: admin || sessao.data.permissoes.pessoas.editar,
     excluir: admin || sessao.data.permissoes.pessoas.excluir,
+    // "Adicionar devedor" lança contas a receber: é permissão do Financeiro.
+    devedor: admin || sessao.data.permissoes.financeiro.criar,
   };
 
   return (

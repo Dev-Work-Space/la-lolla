@@ -8,6 +8,8 @@ import { exigirPermissao } from "@/lib/auth/guard";
 import { ErroDominio, tratarErro } from "@/lib/errors";
 import { ok, fail, type ErrosDeCampo, type Result } from "@/lib/result";
 import { comprovanteExiste } from "./comprovante.service";
+import { devedorSchema, type DevedorInput } from "./devedor.schemas";
+import { registrarDevedor } from "./devedor.service";
 
 function campos(erro: { issues: Array<{ path: PropertyKey[]; message: string }> }): ErrosDeCampo {
   const out: ErrosDeCampo = {};
@@ -372,5 +374,39 @@ export async function removerTransferenciaAction(id: string): Promise<Result<{ i
     return ok(t);
   } catch (e) {
     return tratarErro(e, "removerTransferenciaAction");
+  }
+}
+
+/* "Adicionar devedor": dívida de antes do sistema, ligada à cliente. Mexe em
+   dinheiro a receber, por isso pede a permissão de criar no Financeiro. */
+export async function registrarDevedorAction(
+  entrada: DevedorInput,
+): Promise<Result<{ parcelas: number; cliente: string }>> {
+  const sessao = await exigirPermissao("financeiro", "criar");
+  if (!sessao.ok) return sessao;
+
+  const parsed = devedorSchema.safeParse(entrada);
+  if (!parsed.success) {
+    return fail("DADOS_INVALIDOS", parsed.error.issues[0]?.message ?? "Confira os campos.", campos(parsed.error));
+  }
+
+  try {
+    const r = await registrarDevedor(parsed.data);
+    recarregarTelas("financeiro", "/cadastros");
+    return ok(r);
+  } catch (e) {
+    return tratarErro(e, "registrarDevedorAction");
+  }
+}
+
+/* A lista de clientes da janela do devedor. Pede a permissão do Financeiro,
+   não a de Vendas: quem lança a dívida é quem cuida do dinheiro. */
+export async function clientesDoDevedorAction(): Promise<Result<Array<{ id: string; nome: string }>>> {
+  const sessao = await exigirPermissao("financeiro", "criar");
+  if (!sessao.ok) return sessao;
+  try {
+    return ok(await prisma.cliente.findMany({ select: { id: true, nome: true }, orderBy: { nome: "asc" } }));
+  } catch (e) {
+    return tratarErro(e, "clientesDoDevedorAction");
   }
 }

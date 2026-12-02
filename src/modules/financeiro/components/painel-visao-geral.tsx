@@ -12,6 +12,7 @@ import {
 } from "../financeiro.service";
 import { entradasPrevistas, previsao } from "../agenda.service";
 import { cartoesComLimite } from "../cartao.service";
+import { NovoDevedor } from "./novo-devedor";
 import { FormConta } from "./form-conta";
 import { FormLancamento } from "./form-lancamento";
 import { FormTransferencia } from "./form-transferencia";
@@ -102,7 +103,7 @@ function quando(dias: number, vencimento: Date) {
 export async function PainelVisaoGeral({
   pode,
 }: {
-  pode: { criar: boolean; editar: boolean; excluir: boolean };
+  pode: { criar: boolean; editar: boolean; excluir: boolean; cliente?: boolean };
 }) {
   const agora = new Date();
   const mes0 = new Date(agora.getFullYear(), agora.getMonth(), 1);
@@ -150,6 +151,7 @@ export async function PainelVisaoGeral({
           {ind.carteiras.length > 1 && <FormTransferencia carteiras={ind.carteiras} />}
           <FormConta tipo="PAGAR" rotulo="Conta a pagar" variante="outline" />
           <FormConta tipo="RECEBER" rotulo="Conta a receber" variante="outline" />
+          <NovoDevedor podeCriarCliente={pode.cliente} />
         </div>
       )}
 

@@ -1,3 +1,4 @@
+import { NovoDevedor } from "./novo-devedor";
 import Link from "next/link";
 import { brl, data as fData } from "@/lib/formato";
 import { cn } from "@/lib/utils";
@@ -45,7 +46,7 @@ export async function PainelContas({
   tipo: "PAGAR" | "RECEBER";
   params: Record<string, string>;
   carteiras: CarteiraSaldo[];
-  pode: { criar: boolean; editar: boolean; excluir: boolean };
+  pode: { criar: boolean; editar: boolean; excluir: boolean; cliente?: boolean };
 }) {
   const filtro: FiltroConta = ehFiltro(params.filtro) ? params.filtro : "abertas";
   const ordem: OrdemConta = ehOrdem(params.ordem) ? params.ordem : "vencimento";
@@ -351,7 +352,12 @@ export async function PainelContas({
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Chips opcoes={FILTROS_CONTA} atual={filtro === "semana" ? "abertas" : filtro} href={link} />
-        {pode.criar && <FormConta tipo={tipo} rotulo={pagar ? "Nova conta a pagar" : "Novo recebimento"} />}
+        {pode.criar && (
+          <div className="flex flex-wrap gap-2">
+            {!pagar && <NovoDevedor podeCriarCliente={pode.cliente} />}
+            <FormConta tipo={tipo} rotulo={pagar ? "Nova conta a pagar" : "Novo recebimento"} />
+          </div>
+        )}
       </div>
 
       {vencidasDeAntes > 0 && (

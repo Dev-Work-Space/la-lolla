@@ -88,7 +88,7 @@ export async function listarClientes(opcoes: {
 
   // Uma agregação para o total comprado e a data da última compra, em vez de
   // uma consulta por cliente.
-  const [gastos, ultimas, emAberto] = await Promise.all([
+  const [gastos, ultimas, emAberto, dividas] = await Promise.all([
     prisma.venda.groupBy({
       by: ["clienteId"],
       where: { clienteId: { in: ids }, status: { not: "CANCELADA" } },
@@ -104,6 +104,12 @@ export async function listarClientes(opcoes: {
       where: { clienteId: { in: ids }, status: "FECHADA" },
       select: { clienteId: true, total: true, pagamentos: { select: { valor: true } } },
     }),
+    // E a dívida cadastrada direto na cliente ("Adicionar devedor"), que não é venda.
+    prisma.conta.findMany({
+      where: { clienteId: { in: ids }, tipo: "RECEBER", status: "ABERTA" },
+      select: { clienteId: true },
+      distinct: ["clienteId"],
+    }),
   ]);
 
   const porGasto = new Map(gastos.map((g) => [g.clienteId, Number(g._sum.total ?? 0)]));
@@ -114,6 +120,7 @@ export async function listarClientes(opcoes: {
     const pago = v.pagamentos.reduce((s, p) => s + Number(p.valor), 0);
     if (v.clienteId && pago < Number(v.total) - 0.005) devedores.add(v.clienteId);
   }
+  for (const d of dividas) if (d.clienteId) devedores.add(d.clienteId);
 
   let linhas: ClienteLinha[] = clientes.map((c) => {
     const ultima = porUltima.get(c.id) ?? null;
@@ -190,6 +197,27 @@ export async function indicadoresClientes() {
         maisAntiga: v.data,
       });
     }
+  }
+
+  /* Dívida de antes do sistema ("Adicionar devedor") entra no mesmo "A
+     receber", como UM item por cliente — as parcelas dela não são vendas. */
+  const dividas = await prisma.conta.findMany({
+    where: { clienteId: { not: null }, tipo: "RECEBER", status: "ABERTA" },
+    select: { clienteId: true, valor: true, dataCompra: true, criadoEm: true, cliente: { select: { nome: true } } },
+  });
+  const contadas = new Set<string>();
+  for (const c of dividas) {
+    const chave = c.clienteId!;
+    const quando = c.dataCompra ?? c.criadoEm;
+    const atual = porCliente.get(chave);
+    if (!atual) {
+      porCliente.set(chave, { nome: c.cliente?.nome ?? "Sem cliente", qtd: 1, total: Number(c.valor), maisAntiga: quando });
+    } else {
+      if (!contadas.has(chave)) atual.qtd++;
+      atual.total += Number(c.valor);
+      if (quando < atual.maisAntiga) atual.maisAntiga = quando;
+    }
+    contadas.add(chave);
   }
 
   return {
